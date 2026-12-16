@@ -11,7 +11,12 @@ import apiRoutes from './routes/index.js'
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const app = express()
 const port = process.env.PORT || 5000
-
+app.get("/", (req, res) => {
+  res.json({
+    message: "IndusLink API is running successfully",
+    status: "success"
+  });
+});
 app.use(cors({ origin: process.env.CLIENT_ORIGIN?.split(',') || true }))
 app.use(express.json({ limit: '1mb' }))
 app.use('/uploads', express.static(path.join(__dirname, 'uploads')))
