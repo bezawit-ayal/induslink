@@ -9,6 +9,7 @@ import { seedData } from './services/seed.js'
 import apiRoutes from './routes/index.js'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
+const frontendDist = path.resolve(__dirname, '../frontend/dist')
 const app = express()
 const port = process.env.PORT || 5000
 app.get("/", (req, res) => {
@@ -21,6 +22,13 @@ app.use(cors({ origin: process.env.CLIENT_ORIGIN?.split(',') || true }))
 app.use(express.json({ limit: '1mb' }))
 app.use('/uploads', express.static(path.join(__dirname, 'uploads')))
 app.use('/api', apiRoutes)
+app.use(express.static(frontendDist))
+app.get('*', (req, res, next) => {
+  if (req.path.startsWith('/api/') || req.path === '/api' || !req.accepts('html')) {
+    return next()
+  }
+  return res.sendFile(path.join(frontendDist, 'index.html'))
+})
 
 app.use((err, _req, res, _next) => {
   console.error(err)

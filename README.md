@@ -45,6 +45,31 @@ npm run build
 npm start
 ```
 
+The production build writes the React app to `frontend/dist`. Express serves
+that build and falls back to `index.html` for browser routes, so direct loads
+and refreshes of React Router pages work on the same origin as the API.
+Frontend API requests use relative `/api` URLs. The service health check is
+available at `/api/health`.
+
+## Render deployment
+
+The root [render.yaml](./render.yaml) configures a single Render Web Service:
+
+- **Root Directory:** leave blank (repository root)
+- **Runtime:** Node
+- **Build Command:** `npm install && npm run build`
+- **Start Command:** `npm start`
+- **Health Check Path:** `/api/health`
+- **Environment:** `NODE_ENV=production`, generated `JWT_SECRET`,
+  `MONGODB_URI` (set to your MongoDB connection string), and
+  `CLIENT_ORIGIN=https://induslink.onrender.com`
+
+In Render, create the service from the repository using the Blueprint file.
+Set the `MONGODB_URI` value in the service environment if MongoDB persistence
+is required. Render supplies `PORT`; do not set it manually. The service builds
+the frontend and starts Express, which serves both the site and API at
+`https://induslink.onrender.com`.
+
 ## Environment configuration
 
 Copy `.env.example` or `backend/.env.example` to `backend/.env`:
