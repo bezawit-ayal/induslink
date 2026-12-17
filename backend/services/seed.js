@@ -12,6 +12,10 @@ import {
 } from './demo-data.js'
 
 export async function seedData() {
+  if (process.env.INDUSLINK_SEED_DEMO === 'false') {
+    if (!mongoReady) throw new Error('MongoDB must be available when demonstration data is disabled.')
+    return
+  }
   if (mongoReady) {
     let existing = await Manufacturer.find().lean()
     for (const item of demoManufacturers) {

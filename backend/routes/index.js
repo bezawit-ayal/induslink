@@ -1,4 +1,6 @@
 import { Router } from 'express'
+import * as business from '../controllers/business.controller.js'
+import * as conversations from '../controllers/business-messages.controller.js'
 import { authenticate, allow, asyncRoute } from '../middleware/auth.js'
 import * as auth from '../controllers/auth.controller.js'
 import * as manufacturers from '../controllers/manufacturers.controller.js'
@@ -37,8 +39,28 @@ router.get('/health', (_req, res) => {
   res.json({ status: 'ok', database: mongoReady ? 'mongodb' : 'demo-memory' })
 })
 
+router.post('/auth/register', asyncRoute(auth.register))
 router.post('/auth/login', asyncRoute(auth.login))
 router.get('/auth/me', authenticate, asyncRoute(auth.me))
+router.post('/mobile/signup/send', asyncRoute(business.signup))
+router.post('/mobile/signup/confirm', asyncRoute(business.signup))
+router.patch('/mobile/profile', authenticate, asyncRoute(business.editProfile))
+router.patch('/mobile/password', authenticate, asyncRoute(business.changePassword))
+router.post('/mobile/reports', authenticate, asyncRoute(business.reportProblem))
+router.get('/mobile/admin/reports', authenticate, allow('admin'), asyncRoute(business.requireAdmin), asyncRoute(business.listReports))
+router.get('/mobile/admin/verifications', authenticate, allow('admin'), asyncRoute(business.requireAdmin), asyncRoute(business.reviewQueue))
+router.patch('/mobile/admin/verifications/:id', authenticate, allow('admin'), asyncRoute(business.requireAdmin), asyncRoute(business.review))
+const approved = [authenticate, asyncRoute(business.requireApproved)]
+router.get('/mobile/partners', ...approved, asyncRoute(business.partners))
+router.get('/mobile/messages', ...approved, asyncRoute(conversations.messages))
+router.post('/mobile/messages', ...approved, asyncRoute(conversations.send))
+router.get('/mobile/saved', ...approved, asyncRoute(conversations.saved))
+router.patch('/mobile/saved', ...approved, asyncRoute(conversations.updateSaved))
+router.get('/mobile/manufacturers', ...approved, asyncRoute(manufacturers.listManufacturers))
+router.get('/mobile/manufacturers/:id', ...approved, asyncRoute(manufacturers.getManufacturer))
+router.get('/mobile/suppliers', ...approved, asyncRoute(suppliers.listSuppliers))
+router.get('/mobile/suppliers/:id', ...approved, asyncRoute(suppliers.getSupplier))
+router.post('/mobile/supplier-inquiries', ...approved, asyncRoute(suppliers.createSupplierInquiry))
 
 router.get('/manufacturers', asyncRoute(manufacturers.listManufacturers))
 router.get('/manufacturers/:id', asyncRoute(manufacturers.getManufacturer))
@@ -70,6 +92,7 @@ router.post('/supplier-inquiries', asyncRoute(suppliers.createSupplierInquiry))
 router.get('/suppliers/me/profile', authenticate, allow('supplier'), asyncRoute(suppliers.getMySupplier))
 router.put('/suppliers/me/profile', authenticate, allow('supplier'), asyncRoute(suppliers.updateMySupplier))
 router.get('/supplier-inquiries', authenticate, allow('supplier', 'admin'), asyncRoute(suppliers.listSupplierInquiries))
+router.patch('/supplier-inquiries/:id/status', authenticate, allow('admin'), asyncRoute(suppliers.updateInquiryStatus))
 router.get('/unsplash/search', asyncRoute(suppliers.searchUnsplash))
 router.post('/suppliers/me/material-image', authenticate, allow('supplier'), materialUpload.single('image'), asyncRoute(suppliers.uploadSupplierMaterialImage))
 

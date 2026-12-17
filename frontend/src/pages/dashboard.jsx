@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import BusinessReviewQueue from '../components/business-review-queue.jsx'
 import { Link, Navigate } from 'react-router-dom'
 import {
   ArrowRight, ArrowUpRight, BadgeCheck, Building2, Check, Factory, Globe2, PackageCheck, Send, Users, X,
@@ -24,6 +25,9 @@ export default function Dashboard() {
   const [supplierProfile, setSupplierProfile] = useState(null)
   const [supplierInquiries, setSupplierInquiries] = useState([])
   const [unsplashResults, setUnsplashResults] = useState([])
+  const [inboxError, setInboxError] = useState('')
+  const [inboxLoading, setInboxLoading] = useState(true)
+  const [savingInquiry, setSavingInquiry] = useState('')
 
   const isAdmin = user?.role === 'admin'
   const isSupplier = user?.role === 'supplier'
@@ -31,6 +35,14 @@ export default function Dashboard() {
 
   useEffect(() => {
     if (!user) return
+    if (isAdmin) {
+      setInboxLoading(true)
+      setInboxError('')
+      api('/supplier-inquiries')
+        .then(setSupplierInquiries)
+        .catch((error) => setInboxError(error.message))
+        .finally(() => setInboxLoading(false))
+    }
     if (isSupplier) {
       api('/suppliers/me/profile').then(setSupplierProfile).catch(() => setSupplierProfile(null))
       api('/supplier-inquiries').then(setSupplierInquiries).catch(() => setSupplierInquiries([]))
@@ -46,6 +58,21 @@ export default function Dashboard() {
     api('/investment').then((value) => value && setInvestment(value)).catch(() => {})
     api('/rfqs/manufacturer').then(setRfqs).catch(() => setRfqs([]))
   }, [user, manufacturerId])
+
+  async function setInquiryStatus(inquiry, status) {
+    setInboxError('')
+    setSavingInquiry(inquiry._id)
+    try {
+      const updated = await api(`/supplier-inquiries/${encodeURIComponent(inquiry._id)}/status`, {
+        method: 'PATCH', body: { status },
+      })
+      setSupplierInquiries((current) => current.map((row) => row._id === updated._id ? updated : row))
+    } catch (error) {
+      setInboxError(error.message)
+    } finally {
+      setSavingInquiry('')
+    }
+  }
 
   if (checking) return <main className="container content-page"><p>{t.common.loading}</p></main>
   if (!user) return <Navigate to="/login" replace />
@@ -300,6 +327,7 @@ export default function Dashboard() {
         </div>
       )}
 
+      {isAdmin && <BusinessReviewQueue />}
       <div className="dashboard-stats">
         {isSupplier ? (
           <>
@@ -328,11 +356,31 @@ export default function Dashboard() {
             </div>
             <form className="dashboard-form supplier-profile-form" onSubmit={saveSupplierProfile}>
               <div className="form-grid">
-                <label>Company name
+                <label>Public display name
                   <input value={supplierProfile.name || ''} onChange={(event) => setSupplierProfile({ ...supplierProfile, name: event.target.value })} />
                 </label>
                 <label>Supplier type
                   <input value={supplierProfile.supplierType || ''} onChange={(event) => setSupplierProfile({ ...supplierProfile, supplierType: event.target.value })} />
+                </label>
+                <label>Trader scope
+                  <select value={supplierProfile.tradeScope || ''} onChange={(event) => setSupplierProfile({ ...supplierProfile, tradeScope: event.target.value })}>
+                    <option value="">Unspecified</option>
+                    <option value="local">Local trader</option>
+                    <option value="international">International trader</option>
+                  </select>
+                </label>
+                <label>Trader profile type
+                  <select value={supplierProfile.traderProfileKind || ''} onChange={(event) => setSupplierProfile({ ...supplierProfile, traderProfileKind: event.target.value })}>
+                    <option value="">Unspecified</option>
+                    <option value="company">Trading company</option>
+                    <option value="individual">Individual trader</option>
+                  </select>
+                </label>
+                <label>Country
+                  <input maxLength={100} value={supplierProfile.country || ''} onChange={(event) => setSupplierProfile({ ...supplierProfile, country: event.target.value })} />
+                </label>
+                <label>Markets served
+                  <input maxLength={300} value={supplierProfile.tradeMarkets || ''} onChange={(event) => setSupplierProfile({ ...supplierProfile, tradeMarkets: event.target.value })} />
                 </label>
                 <label>Business description
                   <textarea rows={3} value={supplierProfile.description || ''} onChange={(event) => setSupplierProfile({ ...supplierProfile, description: event.target.value })} />
@@ -706,6 +754,31 @@ export default function Dashboard() {
           </section>
         )}
 
+        {isAdmin && (
+          <section className="dashboard-card">
+            <h2>Supplier inquiries</h2>
+            {inboxLoading && <p>Loading inquiries…</p>}
+            {inboxError && <p role="alert">{inboxError}</p>}
+            {!inboxLoading && !inboxError && !supplierInquiries.length && <p>No supplier inquiries yet.</p>}
+            {supplierInquiries.map((inquiry) => (
+              <article key={inquiry._id} className="dashboard-card">
+                <h3>{inquiry.supplierName || 'Supplier inquiry'}</h3>
+                <p>{[inquiry.material, inquiry.quantity].filter(Boolean).join(' · ')}</p>
+                <p>{[inquiry.buyerName, inquiry.buyerCompany, inquiry.buyerEmail, inquiry.buyerPhone].filter(Boolean).join(' · ')}</p>
+                {!!inquiry.message && <p>{inquiry.message}</p>}
+                <label>
+                  Status{' '}
+                  <select value={inquiry.status || 'new'} disabled={!!savingInquiry}
+                    onChange={(event) => setInquiryStatus(inquiry, event.target.value)}>
+                    <option value="new">New</option>
+                    <option value="responded">Responded</option>
+                    <option value="closed">Closed</option>
+                  </select>
+                </label>
+              </article>
+            ))}
+          </section>
+        )}
         {isAdmin && (
           <section className="dashboard-card wide-card">
             <div className="dashboard-card-head">

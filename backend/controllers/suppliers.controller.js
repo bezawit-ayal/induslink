@@ -1,4 +1,4 @@
-import { all, byId, create, update, idString } from '../services/store.js'
+import { all, byId, create, update, idString, mongoReady } from '../services/store.js'
 import { cleanString, notFound } from '../middleware/auth.js'
 
 export async function listSuppliers(req, res) {
@@ -8,11 +8,13 @@ export async function listSuppliers(req, res) {
   const region = cleanString(req.query.region, 100)
   const city = cleanString(req.query.city, 100)
   const supplierType = cleanString(req.query.type, 100)
+  const tradersOnly = req.query.traders === 'true'
   const verified = req.query.verified
   const subdivision = cleanString(req.query.subdivision, 150)
 
   const filtered = records
     .filter((item) => item.publicVisible !== false)
+    .filter((item) => !tradersOnly || ['local', 'international'].includes(item.tradeScope) || /\b(trader|trading|distributor|wholesaler)\b/i.test(item.supplierType || ''))
     .filter((item) => {
       if (!search) return true
       const materials = (item.materials || []).map((material) =>
@@ -83,14 +85,45 @@ export async function updateMySupplier(req, res) {
   const patch = Object.fromEntries(
     allowed.filter((key) => req.body[key] !== undefined).map((key) => [key, req.body[key]]),
   )
+  for (const key of ['tradeScope', 'traderProfileKind', 'country', 'tradeMarkets']) {
+    if (req.body[key] === undefined) continue
+    const value = cleanString(req.body[key], key === 'tradeMarkets' ? 300 : 100)
+    if ((key === 'tradeScope' && !['', 'local', 'international'].includes(value))
+      || (key === 'traderProfileKind' && !['', 'company', 'individual'].includes(value))) {
+      return res.status(400).json({ message: 'Choose a valid trader scope and profile type.' })
+    }
+    patch[key] = value
+  }
   const record = await update('suppliers', req.user.supplier, patch)
   return record ? res.json(record) : notFound(res)
 }
 
+async function canManageInquiries(req) {
+  if (!mongoReady || !process.env.JWT_SECRET || !/^[a-f0-9]{24}$/i.test(req.user.sub || '')) return false
+  const admin = await byId('users', req.user.sub)
+  return admin?.role === 'admin' && admin.email !== 'admin@demo.example'
+}
+
 export async function listSupplierInquiries(req, res) {
-  if (!req.user.supplier) return res.json([])
-  const records = await all('supplierInquiries')
-  res.json(records.filter((item) => idString(item.supplier) === req.user.supplier))
+  const admin = req.user.role === 'admin'
+  if (admin && !(await canManageInquiries(req))) {
+    return res.status(403).json({ message: 'A persistent administrator account is required.' })
+  }
+  if (!admin && !req.user.supplier) return res.json([])
+  const records = await all('supplierInquiries', admin ? {} : { supplier: req.user.supplier })
+  res.json(records.sort((first, second) => new Date(second.createdAt || 0) - new Date(first.createdAt || 0)))
+}
+
+export async function updateInquiryStatus(req, res) {
+  if (!(await canManageInquiries(req))) {
+    return res.status(403).json({ message: 'A persistent administrator account is required.' })
+  }
+  const { status } = req.body || {}
+  if (!['new', 'responded', 'closed'].includes(status)) {
+    return res.status(400).json({ message: 'Choose new, responded, or closed.' })
+  }
+  const record = await update('supplierInquiries', req.params.id, { status })
+  return record ? res.json(record) : notFound(res)
 }
 
 export async function searchUnsplash(req, res) {
